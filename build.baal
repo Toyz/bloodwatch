@@ -1,4 +1,10 @@
-system Project { var str Name = "bloodwatch"; }
+system Project {
+    var str Name = "bloodwatch";
+    var str License = "MIT OR Apache-2.0";
+    var str Description = "Keeps every new issue of a GitHub repository as a file";
+    var str Repository = "https://github.com/Toyz/bloodwatch";
+}
+
 system Build {
     var List<Binary> Binaries = [
         { Name = "bloodwatch", Main = "Watch" },
