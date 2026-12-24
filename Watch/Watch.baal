@@ -1,0 +1,35 @@
+// Watches a GitHub repository's issues: says each new one, and keeps them all in a folder.
+import { Command, Doc, Flag, Opt } from "std/Cli";
+import { EPrint } from "std/Io";
+import { Duration, Now, Sleep } from "std/Time";
+import { Gh, Shelf } from "Issues";
+
+struct Options is Command {
+    @Opt("-r", "--repo") @Doc("the repository, `owner/name`") str Repo;
+    @Opt("-d", "--dir") @Doc("where the issues are kept") str Dir = "issues";
+    @Opt("-l", "--label") @Doc("say only those with this label") str Label = "";
+    @Opt("-p", "--pages") @Doc("the most pages of 100 a look reads") i64 Pages = 5;
+    @Opt("-e", "--every") @Doc("minutes from one look to the next") i64 Every = 10;
+    @Flag("-1", "--once") @Doc("look once and end") bool Once;
+}
+
+const i64 MsPerMinute = 60_000;
+
+fn<i32> Main(List<str> Args) {
+    let O = Options.ParseOrExit(Args);
+    let Kept = Shelf { Repo = O.Repo, Dir = O.Dir, Pages = O.Pages };
+    while (true) {
+        match (Kept.Look(Gh { })) {
+            Ok(New) => {
+                for (let &I in New) {
+                    if (O.Label.Len == 0 || I.Has(O.Label)) { Println(I.Line()); }
+                }
+                Println(f"{Now()}: {New.Len} new");
+            },
+            // The next look may do better: the network comes and goes.
+            Err(E) => { EPrint(f"{Now()}: {E.Message()}\n"); if (O.Once) { return 1; } },
+        }
+        if (O.Once) { return 0; }
+        Sleep(Duration.Ms(O.Every *| MsPerMinute));
+    }
+}

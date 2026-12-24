@@ -1,0 +1,174 @@
+// A GitHub repository's issues, kept in a folder as they are opened: a file for each, and
+// a line for each in `new.txt`. What they say is somebody else's text, only ever written.
+import { Set } from "std/Collections";
+import { Exists, MakeDir, ReadFile, WriteFile } from "std/Fs";
+import { File } from "std/Io";
+import { Join } from "std/Path";
+import { Serial } from "std/Serial";
+import { FromJson } from "std/Serial/Json";
+import { Name } from "std/Show";
+import { ParseInt } from "std/Text";
+
+// What a look can fail with.
+enum LookError is Error {
+    // GitHub was not reached, or did not give what was asked for.
+    NotGiven(str Path, str Why),
+    // What it gave is no list of issues.
+    NotRead(str Path, str Why),
+    // The folder could not be written.
+    NotKept(str File, str Why),
+
+    fn<name> Kind() {
+        return match (Self) {
+            LookError.NotGiven(_, _) => 'NotGiven',
+            LookError.NotRead(_, _) => 'NotRead',
+            LookError.NotKept(_, _) => 'NotKept',
+        };
+    }
+
+    fn<str> Message() {
+        return match (Self) {
+            LookError.NotGiven(P, W) => f"{P}: {W}",
+            LookError.NotRead(P, W) => f"{P}: not a list of issues: {W}",
+            LookError.NotKept(F, W) => f"{F}: {W}",
+        };
+    }
+}
+
+// A way to ask GitHub: `gh` today (Gh.baal), HTTPS of our own once the std has it.
+abstract system Api {
+    // The body of `https://api.github.com/PATH`.
+    fn<str, LookError!> Get(str Path);
+}
+
+struct Label is Serial {
+    @Name("name") str Text;
+}
+
+struct Issue is Serial {
+    @Name("number") i64 Number;
+    @Name("title") str Title;
+    @Name("state") str State;
+    @Name("created_at") str Opened;
+    @Name("labels") List<Label> Labels = [];
+    @Name("body") str? Body = none;
+    // Only a pull request, which GitHub lists among the issues, has one.
+    @Name("pull_request") Pull? Pulled = none;
+
+    fn<bool> Has(str Label) {
+        for (let &L in Labels) {
+            if (L.Text == Label) { return true; }
+        }
+        return false;
+    }
+
+    // Its line in `new.txt`.
+    fn<str> Line() {
+        var List<str> Named;
+        for (let &L in Labels) { Named.Push(L.Text); }
+        return OneLine(f"{Number} {Opened} {State} [{Named.Join(",")}] {Title}");
+    }
+}
+
+struct Pull is Serial {
+    @Name("url") str Url = "";
+}
+
+// `S` with nothing in it that a terminal acts on, a line's end neither: each control is a
+// space, those past ASCII too (U+009B begins what `ESC [` does).
+fn<str> OneLine(str S) {
+    var str Out;
+    for (let R in S.Runes()) { Out += IsControl(R) ? " " : Text(R); }
+    return Out;
+}
+
+fn<bool> IsControl(rune R) { return R < u' ' || (R >= u'\u{7F}' && R <= u'\u{9F}'); }
+
+// How many issues a page holds, the most GitHub gives.
+const i64 PageSize = 100;
+const str ListFile = "new.txt";
+
+// Where the issues of `Repo` (`owner/name`) are kept, and how many pages a look reads at most.
+// An issue is known by its line in `new.txt`, written once its file is there whole: a look cut
+// short anywhere finds again what has no line. What changes in one later is not looked for.
+struct Shelf {
+    str Repo;
+    str Dir;
+    i64 Pages = 5;
+
+    // The issues opened since the last look, each kept, the oldest first. Nothing is kept
+    // until every page is read, so one that fails leaves no gap behind the newer ones.
+    fn<List<Issue>, LookError!> Look<A: Api>(A From) {
+        let Made = MakeDir(Dir);
+        if (let E = Made) { fail LookError.NotKept(Dir, E.Message); }
+        let Known = try KnownIn(Join(Dir, ListFile));
+        var List<Issue> New;
+        // A new one moves the rest on by one between two pages: the last of a page comes twice.
+        var Set<i64> Seen;
+        for (let N in 1..Pages) {
+            let Got = try Page(From, N);
+            var bool Reached = false;
+            for (let &I in Got) {
+                if (Known.Has(I.Number)) { Reached = true; }
+                guard (I.Pulled == none && !Known.Has(I.Number) && !Seen.Has(I.Number)) else { continue; }
+                Seen.Add(I.Number);
+                New.Push(I);
+            }
+            // They come newest first. A page of pull requests alone says nothing of the next.
+            if (Reached || Got.Len < PageSize) { break; }
+        }
+        var List<Issue> Oldest;
+        while (let I = New.Pop()) { Oldest.Push(I); }
+        try Keep(Oldest);
+        return Oldest;
+    }
+
+    fn<List<Issue>, LookError!> Page<A: Api>(A From, i64 N) {
+        let Path = f"repos/{Repo}/issues?state=all&sort=created&direction=desc&per_page={PageSize}&page={N}";
+        let Body = try From.Get(Path);
+        var List<Issue> Out;
+        let Bad = FromJson(Body, var Out);
+        if (let E = Bad) { fail LookError.NotRead(Path, E.Message); }
+        return Out;
+    }
+
+    fn<LookError!> Keep(List<Issue> New) {
+        guard (New.Len > 0) else { return; }
+        var str Lines;
+        for (let &I in New) {
+            let At = Join(Dir, f"{I.Number}.md");
+            let Bad = WriteFile(At, f"{I.Line()}\n\n{I.Body ?? ""}\n");
+            if (let E = Bad) { fail LookError.NotKept(At, E.Message); }
+            Lines += I.Line() + "\n";
+        }
+        try Added(Join(Dir, ListFile), Lines);
+    }
+}
+
+// The numbers of the issues with a line in list `At`; none where there is no list yet. A last
+// line with no end was cut off as it was written, and does not count.
+fn<Set<i64>, LookError!> KnownIn(str At) {
+    var Set<i64> Out;
+    guard (Exists(At)) else { return Out; }
+    let Text, Bad = ReadFile(At);
+    if (let E = Bad) { fail LookError.NotKept(At, E.Message); }
+    let Lines = Text.Split("\n");
+    for (let &L at I in Lines) {
+        guard (I + 1 < Lines.Len) else { break; }
+        if (let N = ParseInt(L.Split(" ").TryGet(0) ?? "")) { Out.Add(N); }
+    }
+    return Out;
+}
+
+// `Text` written at the end of list `At`, on a line of its own.
+fn<LookError!> Added(str At, str Text) {
+    let Cut = Exists(At) && !(ReadFile(At) ?? "\n").EndsWith("\n");
+    match (File.Append(At)) {
+        Ok(Opened) => {
+            var F = Opened;
+            let _, Err = F.Write(Cut ? "\n" + Text : Text);
+            if (let E = Err) { fail LookError.NotKept(At, E.Message()); }
+        },
+        Err(E) => { fail LookError.NotKept(At, E.Message()); },
+    }
+}

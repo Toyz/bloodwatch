@@ -1,0 +1,112 @@
+// A look at issues given from memory: any `Api` does, so one over HTTPS is tested so too.
+import { MakeTempDir, ReadFile, RemoveAll, WriteFile } from "std/Fs";
+import { Join } from "std/Path";
+import { Eq, Test, True } from "std/Test";
+import { Api, LookError, OneLine, PageSize, Shelf } from "Issues";
+
+// Gives `Pages` in turn, the first for `page=1`.
+struct Canned is Api {
+    List<str> Pages;
+
+    fn<str, LookError!> Get(str Path) {
+        for (let P at I in Pages) {
+            if (Path.EndsWith(f"&page={I + 1}")) { return P; }
+        }
+        fail LookError.NotGiven(Path, "no such page");
+    }
+}
+
+fn<str> One(i64 N, str Rest) {
+    return "{\"number\":" + Text(N) + ",\"title\":\"T" + Text(N) + "\",\"state\":\"open\",\"created_at\":\"2026-12-23T00:00:00Z\"" + Rest + "}";
+}
+
+@Test
+fn KeepsWhatIsNew() {
+    guard (let Dir = MakeTempDir("bloodwatch-")) else { True(false, "a folder"); return; }
+    let S = Shelf { Repo = "a/b", Dir = Join(Dir, "issues") };
+    let First = "[" + One(2, ",\"body\":\"why\",\"labels\":[{\"name\":\"bug\"}]") + "," + One(1, ",\"body\":null") + "]";
+    match (S.Look(Canned { Pages = [First] })) {
+        Ok(New) => {
+            Eq(New.Len, 2, "both are new");
+            True(New.Len > 1 && New[0].Number == 1 && New[1].Has("bug"), "the oldest first, its label with it");
+        },
+        Err(E) => { True(false, E.Message()); },
+    }
+    Eq(ReadFile(Join(S.Dir, "2.md")) ?? "", "2 2026-12-23T00:00:00Z open [bug] T2\n\nwhy\n", "kept whole");
+    let Later = "[" + One(4, ",\"pull_request\":{\"url\":\"x\"}") + "," + One(3, "") + "," + One(2, "") + "]";
+    match (S.Look(Canned { Pages = [Later] })) {
+        Ok(New) => { Eq(New.Len, 1, "one is new, a pull request is none"); },
+        Err(E) => { True(false, E.Message()); },
+    }
+    Eq((ReadFile(Join(S.Dir, "new.txt")) ?? "").Split("\n").Len, 4, "three lines, each issue once");
+    let _ = RemoveAll(Dir);
+}
+
+const str Pull = ",\"pull_request\":{\"url\":\"x\"}";
+
+// A full page: number `From` and those below it, each with `Rest`.
+fn<str> Full(i64 From, str Rest) {
+    var List<str> Out;
+    for (let K in 0..<PageSize) { Out.Push(One(From - K, Rest)); }
+    return "[" + Out.Join(",") + "]";
+}
+
+// What looking at `Pages` with `S` gives, by number, or the mistake.
+fn<str> Seen(Shelf S, List<str> Pages) {
+    match (S.Look(Canned { Pages = Pages })) {
+        Ok(New) => { return New.Len == 0 ? "none" : f"{New.Len}: {New[0].Number} to {New[New.Len - 1].Number}"; },
+        Err(E) => { return Text(E.Kind()); },
+    }
+}
+
+@Test
+fn ReadsEveryPageItShould() {
+    guard (let Dir = MakeTempDir("bloodwatch-")) else { True(false, "a folder"); return; }
+    let Two = Shelf { Repo = "a/b", Dir = Join(Dir, "two"), Pages = 2 };
+    Eq(Seen(Two, [Full(300, ""), Full(200, ""), Full(100, "")]), "200: 101 to 300", "two pages, the second whole");
+    let S = Shelf { Repo = "a/b", Dir = Join(Dir, "pulls") };
+    Eq(Seen(S, [Full(300, Pull), "[" + One(200, "") + "]"]), "1: 200 to 200", "past a page of pull requests");
+    let D = Shelf { Repo = "a/b", Dir = Join(Dir, "moved") };
+    Eq(Seen(D, [Full(300, ""), "[" + One(201, "") + "," + One(200, "") + "]"]), "101: 200 to 300", "one on both pages, once");
+    let G = Shelf { Repo = "a/b", Dir = Join(Dir, "gap") };
+    Eq(Seen(G, [Full(300, "")]), "NotGiven", "the second page fails");
+    Eq(Seen(G, [Full(300, ""), "[]"]), "100: 201 to 300", "nothing was kept, so nothing is missed");
+    let _ = RemoveAll(Dir);
+}
+
+@Test
+fn FindsAgainWhatWasCutShort() {
+    guard (let Dir = MakeTempDir("bloodwatch-")) else { True(false, "a folder"); return; }
+    let S = Shelf { Repo = "a/b", Dir = Dir };
+    let List = Join(Dir, "new.txt");
+    let Page = "[" + One(2, "") + "," + One(1, "") + "]";
+    // As a stop between the files and the list leaves it, one file there and one line begun.
+    let A = WriteFile(Join(Dir, "2.md"), "half");
+    let B = WriteFile(List, "1 2026 open [] T1\n2 20");
+    True(A == none && B == none, "left so");
+    Eq(Seen(S, [Page]), "1: 2 to 2", "the one with no whole line");
+    True((ReadFile(Join(Dir, "2.md")) ?? "").StartsWith("2 2026-12-23"), "its file whole again");
+    Eq(Seen(S, [Page]), "none", "and known from then on");
+    let _ = RemoveAll(Dir);
+}
+
+@Test
+fn SaysWhatWentWrong() {
+    guard (let Dir = MakeTempDir("bloodwatch-")) else { True(false, "a folder"); return; }
+    let S = Shelf { Repo = "a/b", Dir = Dir };
+    for (let &P in ["", "{\"message\":\"rate limit\"}", "[{\"number\":\"x\"}]"]) {
+        let _, Err = S.Look(Canned { Pages = [P] });
+        True(Err != none, f"refused: {P}");
+    }
+    let _, Err = S.Look(Canned { Pages = [] });
+    if (let E = Err) { Eq(Text(E.Kind()), "NotGiven", "nothing given"); } else { True(false, "nothing given"); }
+    let _ = RemoveAll(Dir);
+}
+
+@Test
+fn LinesHoldNoControls() {
+    Eq(OneLine("a\x1b[2J\nb\x7f"), "a [2J b ", "each a space");
+    Eq(OneLine("a\r\0\tb"), "a   b", "a return, a zero and a tab");
+    Eq(OneLine("a\xc2\x9b2Jb"), "a 2Jb", "U+009B, a terminal's other `ESC [`");
+    Eq(OneLine("caf\xc3\xa9 \xe2\x9c\x93"), "caf\xc3\xa9 \xe2\x9c\x93", "every other letter kept");
+}

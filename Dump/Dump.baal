@@ -1,0 +1,30 @@
+// Prints every field read from saved pages, and each page written and read again, so another
+// JSON reader can be held against this one.
+import { HexEncode } from "std/Encoding";
+import { ReadFile } from "std/Fs";
+import { Sha256Of } from "std/Digest";
+import { FromJson, ToJson } from "std/Serial/Json";
+import { Issue } from "Issues";
+
+fn<str> Sum(str S) { return f"{S.Len}:{HexEncode(Sha256Of(S))}"; }
+
+fn<i32> Main(List<str> Args) {
+    for (let P at I in Args) {
+        guard (I > 0) else { continue; }
+        guard (let Page = ReadFile(P)) else { Println(f"{P}: cannot be read"); return 1; }
+        var List<Issue> Is;
+        let Bad = FromJson(Page, var Is);
+        if (let E = Bad) { Println(f"{P}: {E.Message}"); return 1; }
+        var List<Issue> Again;
+        let Worse = FromJson(ToJson(Is), var Again);
+        if (let E = Worse) { Println(f"{P}, again: {E.Message}"); return 1; }
+        if (Again != Is) { Println(f"{P}: not the same read again"); return 1; }
+        for (let &X in Is) {
+            var List<str> Ls;
+            for (let &L in X.Labels) { Ls.Push(L.Text); }
+            let Body = X.Body == none ? "none" : Sum(X.Body ?? "");
+            Println(f"{X.Number} {X.State} {X.Opened} {Ls.Join(",")} {Sum(X.Title)} {Body} {X.Pulled != none}");
+        }
+    }
+    return 0;
+}

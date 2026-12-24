@@ -1,0 +1,17 @@
+// GitHub asked by its own program, `gh`, signed in as whoever runs this.
+import { Command } from "std/Proc";
+
+struct Gh is Api {
+    // How long one request may take.
+    i64 LimitMs = 60_000;
+
+    fn<str, LookError!> Get(str Path) {
+        match (Command.Of("gh", "api", Path).Within(LimitMs).Run()) {
+            Ok(Done) => {
+                guard (Done.Ok()) else { fail LookError.NotGiven(Path, OneLine(Done.Err)); }
+                return Done.Out;
+            },
+            Err(E) => { fail LookError.NotGiven(Path, E.Message()); },
+        }
+    }
+}
