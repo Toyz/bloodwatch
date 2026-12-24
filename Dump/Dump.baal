@@ -1,8 +1,8 @@
 // Prints every field read from saved pages, and each page written and read again, so another
 // JSON reader can be held against this one.
+import { Sha256Of } from "std/Digest";
 import { HexEncode } from "std/Encoding";
 import { ReadFile } from "std/Fs";
-import { Sha256Of } from "std/Digest";
 import { FromJson, ToJson } from "std/Serial/Json";
 import { Issue } from "Issues";
 

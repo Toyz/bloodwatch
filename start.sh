@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the watcher and starts it in the background, the one it started before stopped:
-#   sh start.sh --repo owner/name [--dir DIR] [--label LABEL] [--every MINUTES]
+#   sh start.sh --repo owner/name [--dir DIR] [--label LABEL] [--every 10m]
 cd "$(dirname "$0")" || exit 1
 command -v summon > /dev/null || PATH="$HOME/.baal/bin:$PATH"
 summon build bloodwatch --release || exit 1
