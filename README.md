@@ -13,4 +13,16 @@ and `sh start.sh --repo owner/name` leaves it running in the background.
 It asks GitHub through [`gh`](https://cli.github.com), signed in. Baal is in private beta, so
 until it opens up this is mostly here to read.
 
+## Stats
+
+| | |
+|---|---|
+| Source | 187 lines of Baal, plus 5 tests |
+| Binary | 286 KB, static: no libc, nothing to install beside it |
+| Release build | 1.2 s from nothing |
+| A page of 100 issues (629 KB of JSON) | read into structs in 15 ms |
+| Memory | 12.6 MB at its peak, on the list of things to shrink |
+
+Linux x86-64, on a Ryzen 9 9950X3D with other work running.
+
 MIT or Apache-2.0, as you choose.
