@@ -6,7 +6,13 @@ import { ReadFile } from "std/Fs";
 import { FromJson, ToJson } from "std/Serial/Json";
 import { Issue } from "Issues";
 
-fn<str> Sum(str S) { return f"{S.Len}:{HexEncode(Sha256Of(S))}"; }
+// A text as its length and SHA-256: short enough for a line, and the same only for the same text.
+fn<str> LenAndHash(str S) { return f"{S.Len}:{HexEncode(Sha256Of(S))}"; }
+
+fn<str> BodyOf(Issue X) {
+    if (let &B = X.Body) { return LenAndHash(B); }
+    return "none";
+}
 
 fn<i32> Main(List<str> Args) {
     for (let P at I in Args) {
@@ -22,8 +28,7 @@ fn<i32> Main(List<str> Args) {
         for (let &X in Is) {
             var List<str> Ls;
             for (let &L in X.Labels) { Ls.Push(L.Text); }
-            let Body = X.Body == none ? "none" : Sum(X.Body ?? "");
-            Println(f"{X.Number} {X.State} {X.Opened} {Ls.Join(",")} {Sum(X.Title)} {Body} {X.Pulled != none}");
+            Println(f"{X.Number} {X.State} {X.Opened} {Ls.Join(",")} {LenAndHash(X.Title)} {BodyOf(X)} {X.Pulled != none}");
         }
     }
     return 0;
