@@ -2,7 +2,7 @@
 import { MakeTempDir, ReadFile, RemoveAll, WriteFile } from "std/Fs";
 import { Join } from "std/Path";
 import { Eq, Test, True } from "std/Test";
-import { Api, LookError, OneLine, PageSize, Shelf } from "Issues";
+import { Api, LookError, OneLine, PageSize, Shelf } from "bloodwatch/Issues";
 
 // Gives `Pages` in turn, the first for `page=1`.
 struct Canned is Api {
@@ -39,7 +39,8 @@ fn KeepsWhatIsNew() {
         Err(E) => { True(false, E.Message()); },
     }
     Eq((ReadFile(Join(S.Dir, "new.txt")) ?? "").Split("\n").Len, 4, "three lines, each issue once");
-    let _ = RemoveAll(Dir);
+    let Gone = RemoveAll(Dir);
+    True(Gone == none, "the folder removed");
 }
 
 const str Pull = ",\"pull_request\":{\"url\":\"x\"}";
@@ -71,7 +72,8 @@ fn ReadsEveryPageItShould() {
     let G = Shelf { Repo = "a/b", Dir = Join(Dir, "gap") };
     Eq(Seen(G, [Full(300, "")]), "NotGiven", "the second page fails");
     Eq(Seen(G, [Full(300, ""), "[]"]), "100: 201 to 300", "nothing was kept, so nothing is missed");
-    let _ = RemoveAll(Dir);
+    let Gone = RemoveAll(Dir);
+    True(Gone == none, "the folder removed");
 }
 
 @Test
@@ -87,7 +89,8 @@ fn FindsAgainWhatWasCutShort() {
     Eq(Seen(S, [Page]), "1: 2 to 2", "the one with no whole line");
     True((ReadFile(Join(Dir, "2.md")) ?? "").StartsWith("2 2026-12-23"), "its file whole again");
     Eq(Seen(S, [Page]), "none", "and known from then on");
-    let _ = RemoveAll(Dir);
+    let Gone = RemoveAll(Dir);
+    True(Gone == none, "the folder removed");
 }
 
 @Test
@@ -100,7 +103,8 @@ fn SaysWhatWentWrong() {
     }
     let _, Err = S.Look(Canned { Pages = [] });
     if (let E = Err) { Eq(Text(E.Kind()), "NotGiven", "nothing given"); } else { True(false, "nothing given"); }
-    let _ = RemoveAll(Dir);
+    let Gone = RemoveAll(Dir);
+    True(Gone == none, "the folder removed");
 }
 
 @Test

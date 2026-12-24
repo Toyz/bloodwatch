@@ -1,5 +1,8 @@
 system Project { var str Name = "bloodwatch"; }
 system Build {
-    var List<Binary> Binaries = [{ Name = "bloodwatch", Main = "Watch" }];
+    var List<Binary> Binaries = [
+        { Name = "bloodwatch", Main = "Watch" },
+        { Name = "dump", Main = "Dump" },
+    ];
     var List<str> Tests = ["Issues/UnitTests"];
 }

@@ -2,8 +2,9 @@
 import { Command, Doc, Flag, Opt } from "std/Cli";
 import { EPrint } from "std/Io";
 import { Duration, Now, Sleep } from "std/Time";
-import { Gh, Shelf } from "Issues";
+import { Gh, Shelf } from "bloodwatch/Issues";
 
+@own
 struct Options is Command {
     @Opt("-r", "--repo") @Doc("the repository, `owner/name`") str Repo;
     @Opt("-d", "--dir") @Doc("where the issues are kept") str Dir = "issues";
@@ -16,11 +17,14 @@ struct Options is Command {
 }
 
 // Looking more often than this is no use to anybody, and rude to GitHub.
+@own
 const Duration LeastEvery = Duration.Mins(1);
 
 // The status a wrong command line ends with, as std/Cli's own does.
+@own
 const i32 WrongUsage = 2;
 
+@own
 fn<i32> Refused(str Option, str Least) {
     EPrint(f"{Option} is at least {Least}\n");
     return WrongUsage;

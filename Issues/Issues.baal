@@ -10,6 +10,7 @@ import { Name } from "std/Show";
 import { ParseInt } from "std/Text";
 
 // What a look can fail with.
+@own
 enum LookError is Error {
     // GitHub was not reached, or did not give what was asked for.
     NotGiven(str Path, str Why),
@@ -36,11 +37,13 @@ enum LookError is Error {
 }
 
 // A way to ask GitHub: `gh` today (Gh.baal), HTTPS of our own once the std has it.
+@own
 abstract system Api {
     // The body of `https://api.github.com/PATH`.
     fn<str, LookError!> Get(str Path);
 }
 
+@own
 struct Label is Serial {
     @Name("name") str Text;
 }
@@ -70,22 +73,27 @@ struct Issue is Serial {
     }
 }
 
+@own
 struct Pull is Serial {
     @Name("url") str Url = "";
 }
 
 // `S` with nothing in it that a terminal acts on, a line's end neither: each control is a
 // space, those past ASCII too (U+009B begins what `ESC [` does).
+@own
 fn<str> OneLine(str S) {
     var str Out;
     for (let R in S.Runes()) { Out += IsControl(R) ? " " : Text(R); }
     return Out;
 }
 
+@own
 fn<bool> IsControl(rune R) { return R < u' ' || (R >= u'\u{7F}' && R <= u'\u{9F}'); }
 
 // How many issues a page holds, the most GitHub gives.
+@own
 const i64 PageSize = 100;
+@own
 const str ListFile = "new.txt";
 
 // Where the issues of `Repo` (`owner/name`) are kept, and how many pages a look reads at most.
@@ -147,6 +155,7 @@ struct Shelf {
 
 // The numbers of the issues with a line in list `At`; none where there is no list yet. A last
 // line with no end was cut off as it was written, and does not count.
+@own
 fn<Set<i64>, LookError!> KnownIn(str At) {
     var Set<i64> Out;
     guard (Exists(At)) else { return Out; }
@@ -161,6 +170,7 @@ fn<Set<i64>, LookError!> KnownIn(str At) {
 }
 
 // `Text` written at the end of list `At`, on a line of its own.
+@own
 fn<LookError!> Added(str At, str Text) {
     let Cut = Exists(At) && !(ReadFile(At) ?? "\n").EndsWith("\n");
     match (File.Append(At)) {

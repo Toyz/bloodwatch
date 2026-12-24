@@ -4,11 +4,13 @@ import { Sha256Of } from "std/Digest";
 import { HexEncode } from "std/Encoding";
 import { ReadFile } from "std/Fs";
 import { FromJson, ToJson } from "std/Serial/Json";
-import { Issue } from "Issues";
+import { Issue } from "bloodwatch/Issues";
 
 // A text as its length and SHA-256: short enough for a line, and the same only for the same text.
+@own
 fn<str> LenAndHash(str S) { return f"{S.Len}:{HexEncode(Sha256Of(S))}"; }
 
+@own
 fn<str> BodyOf(Issue X) {
     if (let &B = X.Body) { return LenAndHash(B); }
     return "none";

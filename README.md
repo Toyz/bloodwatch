@@ -17,11 +17,11 @@ until it opens up this is mostly here to read.
 
 | | |
 |---|---|
-| Source | 187 lines of Baal, plus 5 tests |
-| Binary | 286 KB, static: no libc, nothing to install beside it |
-| Release build | 1.2 s from nothing |
-| A page of 100 issues (629 KB of JSON) | read into structs in 15 ms |
-| Memory | 12.6 MB at its peak, on the list of things to shrink |
+| Source | 201 lines of Baal, plus 5 tests |
+| Binary | 284 KB, static: no libc, nothing to install beside it |
+| Release build | 2.4 s from nothing |
+| A page of 100 issues (707 KB of JSON) | read into structs in 28 ms |
+| Memory | 14.3 MB at its peak, on the list of things to shrink |
 
 Linux x86-64, on a Ryzen 9 9950X3D with other work running.
 
